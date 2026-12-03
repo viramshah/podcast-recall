@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     name: Full test suite (macOS, Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.12"
@@ -32,7 +32,7 @@ jobs:
 
   build-app:
     name: Build the tester app (no secrets)
-    runs-on: macos-14
+    runs-on: macos-15
     needs: test
     timeout-minutes: 30
     steps:
