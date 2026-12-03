@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     name: Full test suite (macOS, Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.12"
@@ -25,6 +25,18 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install dependencies
         run: uv sync
+      - name: Check that sqlite-vec loads (meaning search needs it)
+        run: |
+          uv run python - <<'PY'
+          import platform, sqlite3, sys
+          print("python", sys.version, sys.executable)
+          print("sqlite", sqlite3.sqlite_version, "load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
+          import sqlite_vec
+          conn = sqlite3.connect(":memory:")
+          conn.enable_load_extension(True)
+          sqlite_vec.load(conn)
+          print("sqlite-vec", conn.execute("select vec_version()").fetchone()[0], "loaded on", platform.machine())
+          PY
       - name: Run the tests
         run: make test
       - name: Lint
@@ -32,8 +44,7 @@ jobs:
 
   build-app:
     name: Build the tester app (no secrets)
-    runs-on: macos-14
-    needs: test
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
