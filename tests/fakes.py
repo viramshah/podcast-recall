@@ -83,6 +83,15 @@ class FakeYouTube(YouTubeClient):
             self._call("playlistItems.list", playlist_id)
         return list(data[:limit])
 
+    def list_recent_uploads(self, playlist_id, since_iso, max_items=200):
+        """Uses `self.uploads[playlist_id]` (UploadItem list, newest first) when given."""
+        uploads = getattr(self, "uploads", {})
+        if playlist_id not in uploads:
+            return super().list_recent_uploads(playlist_id, since_iso, max_items)
+        self._call("playlistItems.list", playlist_id)
+        recent = [u for u in uploads[playlist_id] if u.published_at >= since_iso]
+        return recent[:max_items]
+
     def get_channels(self, channel_ids):
         assert len(channel_ids) <= 50
         self._call("channels.list", "details")

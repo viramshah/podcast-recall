@@ -14,12 +14,15 @@ import hmac
 import logging
 import secrets
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from importlib import resources
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel, Field
 
-from podcast_recall import core, embeddings, exporter, llm, paths, retrieval, schemas
+from podcast_recall import core, embeddings, exporter, llm, paths, retrieval, schemas, store
 from podcast_recall.answering import AnswerServices
 from podcast_recall.errors import ApiError, ConfigError, NotSignedIn, PodcastRecallError
 from podcast_recall.golden import format_time
@@ -66,6 +69,50 @@ class LocalOnly:
         await self.app(scope, receive, send)
 
 
+GENERIC_ERROR = (
+    "Something went wrong. Try again; if it keeps happening, open Settings and use Send feedback."
+)
+
+
+class SourceToggle(BaseModel):
+    source: str = Field(min_length=1, max_length=200)
+    enabled: bool
+
+
+class DeleteRequest(BaseModel):
+    confirm: bool
+    remove_models: bool = False
+
+
+class AppFeedbackRequest(BaseModel):
+    message: str = Field(default="", max_length=2000)
+
+
+@dataclass
+class AppContext:
+    """The R1 tester-app parts: AI runtime setup, Google connect, the library build.
+    `on_quit` is set by the desktop launcher."""
+
+    runtime: object
+    connect: object
+    ingest: object
+    ram_bytes: int | None = None
+    on_quit: Callable[[], None] | None = None
+
+
+def default_context(user_id: str, ram_bytes: int | None = None) -> AppContext:
+    from podcast_recall import connect, ingest, runtime
+
+    setup = runtime.RuntimeSetup()
+
+    def runtime_ready() -> bool:
+        return bool(setup.status()["ready"])
+
+    job = ingest.IngestJob(user_id, open_db=core.open_db, runtime_ready=runtime_ready)
+    flow = connect.ConnectFlow(user_id, on_connected=lambda: job.start("connected"))
+    return AppContext(runtime=setup, connect=flow, ingest=job, ram_bytes=ram_bytes)
+
+
 def page_html(token: str) -> str:
     html = (resources.files("podcast_recall") / "static" / "index.html").read_text(encoding="utf-8")
     return html.replace(_TOKEN_MARK, token)
@@ -77,8 +124,10 @@ def create_app(
     services: AnswerServices | None = None,
     token: str | None = None,
     video_ids=None,
+    context: AppContext | None = None,
 ) -> LocalOnly:
     token = token or secrets.token_urlsafe(24)
+    context = context or default_context(user_id)
     services = services or AnswerServices()
     model_lock = threading.Lock()  # one model call at a time
     app = FastAPI(title="Podcast Recall", docs_url=None, redoc_url=None, openapi_url=None)
@@ -110,7 +159,7 @@ def create_app(
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception):
         log.error("unexpected error in the web app: %s", type(exc).__name__)  # the type only, no text
-        return _json_error(500, "Something went wrong. Check the terminal where `serve` is running.")
+        return _json_error(500, GENERIC_ERROR)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
@@ -209,6 +258,117 @@ def create_app(
     def remove_finding(finding_id: int):
         core.delete_finding(finding_id, user_id)
         return schemas.IdResponse(id=finding_id)
+
+    # ------------------------------------------------------------------ R1 tester app
+
+    def google_state() -> dict:
+        conn = core.open_db()
+        try:
+            user = store.get_user(conn, user_id)
+        finally:
+            conn.close()
+        return {"connected": user is not None,
+                "channel": user["youtube_channel_title"] if user is not None else "",
+                "flow": context.connect.state()}
+
+    def app_state() -> dict:
+        from podcast_recall import appconfig, syscheck
+
+        checks = syscheck.run_checks(ram_bytes=context.ram_bytes, answer_model=paths.answer_model())
+        return {
+            "version": appconfig.app_version(),
+            "in_app": appconfig.in_app(),
+            "model": paths.answer_model(),
+            "ram": appconfig.ram_label(context.ram_bytes),
+            "checks": checks,
+            "check_summary": syscheck.summary(checks),
+            "setup": context.runtime.status(),
+            "google": google_state(),
+            "library": context.ingest.status(),
+            "can_quit": context.on_quit is not None,
+        }
+
+    @app.get("/api/app/state")
+    def get_app_state():
+        return app_state()
+
+    @app.post("/api/app/setup")
+    def start_setup():
+        context.runtime.start()
+        return context.runtime.status()
+
+    @app.post("/api/app/connect")
+    def start_connect():
+        return context.connect.start()
+
+    @app.get("/api/app/sources")
+    def get_sources():
+        from podcast_recall import sources
+
+        conn = core.open_db()
+        try:
+            core._require_user(conn, user_id)
+            return {"sources": sources.list_sources(conn, user_id)}
+        finally:
+            conn.close()
+
+    @app.put("/api/app/sources")
+    def put_source(body: SourceToggle):
+        from podcast_recall import sources
+
+        conn = core.open_db()
+        try:
+            core._require_user(conn, user_id)
+            sources.set_source_enabled(conn, user_id, body.source, body.enabled, store.utc_now())
+            return {"sources": sources.list_sources(conn, user_id)}
+        finally:
+            conn.close()
+
+    @app.post("/api/app/library/sync")
+    def start_sync():
+        started = context.ingest.start("re-sync")
+        return {"started": started, "library": context.ingest.status()}
+
+    @app.get("/api/app/examples")
+    def examples():
+        from podcast_recall import appdata
+
+        conn = core.open_db()
+        try:
+            return {"examples": appdata.example_questions(conn, user_id)}
+        finally:
+            conn.close()
+
+    @app.post("/api/app/delete")
+    def delete_data(body: DeleteRequest):
+        from podcast_recall import appdata
+
+        if not body.confirm:
+            return _json_error(400, "Please confirm that you want to delete your data.")
+
+        def stop_work() -> None:
+            context.ingest.stop()
+            if body.remove_models:
+                context.runtime.stop()
+
+        result = appdata.delete_my_data(user_id, remove_models=body.remove_models, stop_work=stop_work)
+        context.connect.reset()
+        return {"warnings": result["warnings"], "models_removed": result["models_removed"]}
+
+    @app.post("/api/app/feedback")
+    def send_feedback(body: AppFeedbackRequest):
+        from podcast_recall import appdata
+
+        text = appdata.feedback_report(body.message, app_state())
+        appdata.save_feedback(text, store.utc_now())
+        return {"mailto": appdata.mailto_link(text), "text": text}
+
+    @app.post("/api/app/quit")
+    def quit_app():
+        if context.on_quit is None:
+            return _json_error(400, "Quit is only available in the app.")
+        threading.Timer(0.5, context.on_quit).start()
+        return {"ok": True}
 
     return LocalOnly(app, port, token)
 

@@ -32,6 +32,7 @@ from podcast_recall import (
 from podcast_recall.errors import (
     ApiError,
     ConfigError,
+    DifferentAccount,
     NotSignedIn,
     QuotaExceeded,
     SyncAlreadyRunning,
@@ -80,24 +81,29 @@ class _Db:
             self.conn.close()
 
 
+def _no_sign_in(user_id: str) -> NotSignedIn:
+    from podcast_recall import appconfig
+
+    if appconfig.in_app():
+        return NotSignedIn("You are not connected to Google yet. Click Continue with Google.")
+    return NotSignedIn(
+        f"No sign-in found for user '{user_id}'. Please sign in again: "
+        f"podcast-recall auth --user {user_id}"
+    )
+
+
 def _require_user(conn, user_id: str):
     auth.validate_user_id(user_id)
     row = store.get_user(conn, user_id)
     if row is None:
-        raise NotSignedIn(
-            f"No sign-in found for user '{user_id}'. Please sign in again: "
-            f"podcast-recall auth --user {user_id}"
-        )
+        raise _no_sign_in(user_id)
     return row
 
 
 def _client_for(user_id: str, token_store: auth.TokenStore | None) -> YouTubeClient:
     tokens = (token_store or auth.KeychainTokenStore()).get(user_id)
     if not tokens:
-        raise NotSignedIn(
-            f"No sign-in found for user '{user_id}'. Please sign in again: "
-            f"podcast-recall auth --user {user_id}"
-        )
+        raise _no_sign_in(user_id)
     return GoogleYouTubeClient.from_credentials_json(tokens)
 
 
@@ -126,7 +132,7 @@ def sign_in(
         cleared = False
         if existing is not None and existing["youtube_channel_id"] != me.channel_id:
             if not force:
-                raise ConfigError(
+                raise DifferentAccount(
                     f"User '{user_id}' is linked to the YouTube channel "
                     f"'{existing['youtube_channel_title']}', but this sign-in is for "
                     f"'{me.title}'. Use --force to replace it (this clears the saved library "
@@ -153,8 +159,10 @@ def sync_library(
     now: Callable[[], str] = store.utc_now,
     refresh_days: int | None = None,
     use_lock: bool = True,
+    channel_days: int | None = None,
 ) -> SyncResult:
-    """Sync playlists, Liked videos and marked channels. One sync at a time per user."""
+    """Sync playlists, Liked videos and podcast channels. One sync at a time per user.
+    `channel_days` limits channel uploads to the last N days (the tester app uses 90)."""
     auth.validate_user_id(user_id)
     days = refresh_days if refresh_days is not None else paths.video_refresh_days()
     with _Db(conn) as db:
@@ -162,7 +170,8 @@ def sync_library(
         lock = SyncLock(paths.lock_path(user_id)) if use_lock else nullcontext()
         with lock:
             api = client or _client_for(user_id, token_store)
-            return sync.run_sync(db, api, user_id, on_progress, now=now, refresh_days=days)
+            return sync.run_sync(db, api, user_id, on_progress, now=now, refresh_days=days,
+                                 channel_days=channel_days)
 
 
 def fetch_videos(

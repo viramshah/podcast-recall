@@ -38,7 +38,11 @@ def run_sync(
     *,
     now: Callable[[], str] = store.utc_now,
     refresh_days: int = 30,
+    channel_days: int | None = None,
+    filter_media: bool = True,
 ) -> SyncResult:
+    """`channel_days` (R1): sync a podcast channel's uploads from the last N days instead of its
+    latest 50. `filter_media`: leave Shorts and music out of the library."""
     started = now()
     calls_before = dict(client.calls)
     results: dict[str, SourceResult] = {}
@@ -118,18 +122,34 @@ def run_sync(
         for source, count in store.remove_inactive_channel_items(conn, user_id).items():
             sr(source).removed += count
 
+        # Sources switched off in the sources picker lose their items (R1).
+        prefs = store.source_enabled_map(conn, user_id)
+        for source, enabled in prefs.items():
+            if not enabled and not source.startswith("channel:"):
+                stored = store.library_video_ids(conn, user_id, source)
+                if stored:
+                    store.apply_source(conn, user_id, source, [], stored, now())
+                    sr(source).removed += len(stored)
+
         # 4. List the video IDs of every source.
+        since = store.cutoff(now(), channel_days) if channel_days else None
         plan: list[tuple[str, str, Callable[[], list[str]]]] = []
         for p in store.list_playlists(conn, user_id):
-            plan.append((f"playlist:{p.playlist_id}", "playlist",
-                         lambda pid=p.playlist_id: client.list_playlist_video_ids(pid)))
-        if likes_id:
+            if prefs.get(f"playlist:{p.playlist_id}", True):
+                plan.append((f"playlist:{p.playlist_id}", "playlist",
+                             lambda pid=p.playlist_id: client.list_playlist_video_ids(pid)))
+        if likes_id and prefs.get("liked", True):
             plan.append(("liked", "liked", lambda: client.list_playlist_video_ids(likes_id)))
         for c in marked:
-            if c.uploads_playlist_id:
-                plan.append((f"channel:{c.channel_id}", "channel",
-                             lambda u=c.uploads_playlist_id: client.list_playlist_video_ids(
-                                 u, max_items=CHANNEL_UPLOAD_WINDOW)))
+            if not c.uploads_playlist_id:
+                continue
+            if since:
+                fetch = (lambda u=c.uploads_playlist_id:
+                         [item.video_id for item in client.list_recent_uploads(u, since)])
+            else:
+                fetch = (lambda u=c.uploads_playlist_id: client.list_playlist_video_ids(
+                    u, max_items=CHANNEL_UPLOAD_WINDOW))
+            plan.append((f"channel:{c.channel_id}", "channel", fetch))
         listings: dict[str, tuple[str, list[str]]] = {}
         for source, kind, fetch in plan:
             res = sr(source)
@@ -152,15 +172,19 @@ def run_sync(
 
         # 6. Apply additions and removals, one transaction per source.
         status_map = store.video_status_map(conn, all_ids)
+        excluded = store.excluded_videos(conn, all_ids) if filter_media else {}
         for source, (kind, ids) in listings.items():
             res = sr(source)
             stored = store.library_video_ids(conn, user_id, source)
-            add = [i for i in ids if i not in stored and status_map.get(i) == "ok"]
+            add = [i for i in ids if i not in stored and status_map.get(i) == "ok"
+                   and i not in excluded]
             remove = (stored - set(ids)) if kind != "channel" else set()
+            remove |= {i for i in stored if i in excluded}
             store.apply_source(conn, user_id, source, add, remove, now())
             res.found = len(ids)
             res.added = len(add)
             res.removed += len(remove)
+            res.filtered = sum(1 for i in ids if i in excluded)
             res.skipped_unavailable = sum(1 for i in ids if status_map.get(i) == "unavailable")
             res.deferred = sum(1 for i in ids if i not in status_map)
             emit({"stage": "source", "source": source, "complete": True, "found": res.found,

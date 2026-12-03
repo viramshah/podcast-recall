@@ -13,6 +13,15 @@ class ChannelInfo:
 
 
 @dataclass(frozen=True)
+class UploadItem:
+    """One entry of a channel's uploads playlist (R1: the 90-day window)."""
+
+    video_id: str
+    title: str = ""
+    published_at: str = ""
+
+
+@dataclass(frozen=True)
 class PlaylistInfo:
     playlist_id: str
     title: str = ""
@@ -35,6 +44,7 @@ class VideoInfo:
     duration_s: int
     description: str
     is_live_or_upcoming: bool = False
+    category_id: str = ""
 
 
 @dataclass
@@ -46,6 +56,7 @@ class SourceResult:
     removed: int = 0
     skipped_unavailable: int = 0
     deferred: int = 0
+    filtered: int = 0  # Shorts and music left out (R1)
     complete: bool = True
     error: str | None = None
 

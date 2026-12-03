@@ -6,185 +6,681 @@
 <meta name="recall-token" content="__RECALL_TOKEN__">
 <title>Podcast Recall</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1b; }
-  h1 { font-size: 1.4rem; margin-bottom: .2rem; }
-  .sub { color: #666; margin-top: 0; }
-  form { display: grid; gap: .5rem; margin: 1rem 0; }
-  .row { display: flex; gap: .5rem; flex-wrap: wrap; }
-  input[type=text], input[type=date] { padding: .5rem; font: inherit; }
-  #q { flex: 1 1 100%; }
-  button { padding: .5rem 1rem; font: inherit; cursor: pointer; }
-  #status { color: #555; min-height: 1.5rem; }
+  :root { --text: #1b1b1b; --muted: #666; --line: #ddd; --card: #fafafa; --primary: #1d5fd1; --good: #1f7a3a; }
+  body { font: 16px/1.5 system-ui, -apple-system, sans-serif; max-width: 760px; margin: 0 auto; padding: 0 1rem 4rem; color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 0; border-bottom: 1px solid var(--line); margin-bottom: 1rem; gap: 1rem; flex-wrap: wrap; }
+  header .name { font-weight: 700; font-size: 1.15rem; }
+  nav a { margin-left: 1rem; color: var(--muted); text-decoration: none; }
+  nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--primary); }
+  .steps { display: flex; gap: .4rem; font-size: .85rem; color: var(--muted); flex-wrap: wrap; }
+  .steps span[aria-current="step"] { color: var(--text); font-weight: 600; }
+  h1 { font-size: 1.4rem; margin: .5rem 0; }
+  h2 { font-size: 1.1rem; margin: 1.2rem 0 .4rem; }
+  p { margin: .4rem 0; }
+  .muted, .small { color: var(--muted); }
+  .small { font-size: .88rem; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; margin: .6rem 0; background: var(--card); }
+  .note { background: #fff6e0; border: 1px solid #f0d58a; padding: .6rem .9rem; border-radius: 10px; margin: .6rem 0; }
+  .error { background: #fde8e8; border: 1px solid #f2b1b1; padding: .6rem .9rem; border-radius: 10px; margin: .6rem 0; }
+  .ok { color: var(--good); }
+  .goodbox { background: #e8f5ec; border: 1px solid #a9d8b8; padding: .6rem .9rem; border-radius: 10px; margin: .6rem 0; }
+  .danger { border-color: #e08080; }
+  button { padding: .5rem 1rem; font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid #bbb; background: #fff; }
+  button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  button.red { background: #b3261e; color: #fff; border-color: #b3261e; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .5rem 0; }
+  .check { display: grid; grid-template-columns: 1.6rem 9rem 1fr; gap: .4rem; padding: .35rem 0; border-bottom: 1px solid #eee; }
+  progress { width: 100%; height: .8rem; }
+  textarea, input[type=text], input[type=date] { font: inherit; padding: .5rem; border: 1px solid #bbb; border-radius: 8px; box-sizing: border-box; }
+  #q { width: 100%; resize: vertical; min-height: 2.6rem; }
+  .chips button { margin: .2rem .3rem .2rem 0; border-radius: 999px; font-size: .92rem; }
   .claim { margin: 1rem 0; }
-  .claim p.summary { margin: .2rem 0 .4rem; color: #444; font-size: .92rem; }
-  .claim .tag { font-weight: 600; color: #666; }
-  .card { border: 1px solid #ddd; border-radius: 8px; padding: .6rem .8rem; margin: .4rem 0; background: #fafafa; }
-  .card blockquote { margin: 0 0 .3rem; font-style: italic; font-size: 1.05rem; }
-  .meta { color: #555; font-size: .9rem; }
-  .note { background: #fff6e0; border: 1px solid #f0d58a; padding: .5rem .8rem; border-radius: 8px; margin: .6rem 0; }
-  .error { background: #fde8e8; border: 1px solid #f2b1b1; padding: .5rem .8rem; border-radius: 8px; }
-  .actions { display: flex; gap: .5rem; margin-top: 1rem; align-items: center; }
-  .small { color: #666; font-size: .85rem; }
-  #saved { margin-top: 2rem; border-top: 1px solid #ddd; }
-  .finding { display: flex; gap: .5rem; align-items: baseline; margin: .4rem 0; }
-  .finding .q { flex: 1; }
+  .claim .text { margin: .2rem 0 .4rem; }
+  .tag { font-size: .78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 .45rem; margin-left: .3rem; }
+  .cite blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--primary); font-size: 1.05rem; }
+  .cite .watch { font-weight: 600; }
+  .source { display: flex; gap: .6rem; align-items: baseline; padding: .25rem 0; }
+  .banner { position: sticky; top: 0; z-index: 2; }
+  .waitsteps div { margin: .15rem 0; }
+  .finding { border-bottom: 1px solid #eee; padding: .6rem 0; }
+  .hidden { display: none !important; }
+  a { color: var(--primary); }
 </style>
 </head>
 <body>
-<h1>Podcast Recall</h1>
-<p class="sub">Ask a question about the podcasts in your library. Every quote is checked against the transcript.</p>
-<form id="f">
-  <input id="q" type="text" maxlength="1000" placeholder="What would you like to know?" autocomplete="off" autofocus required>
-  <div class="row">
-    <input id="show" type="text" maxlength="200" placeholder="Show (optional)">
-    <label class="small">From <input id="since" type="date"></label>
-    <label class="small">To <input id="until" type="date"></label>
-    <button id="go" type="submit">Ask</button>
-  </div>
-</form>
-<div id="status" role="status"></div>
-<div id="out"></div>
-<section id="saved">
-  <h2>Saved findings</h2>
-  <div class="actions">
-    <button id="dl-md" type="button">Download Markdown</button>
-    <button id="dl-html" type="button">Download HTML (opens on a phone)</button>
-    <span class="small" id="saved-count"></span>
-  </div>
-  <div class="small">Files contain your questions and short quotes. Use <code>podcast-recall findings export</code> for Apple Notes.</div>
-  <div id="saved-list"></div>
-</section>
+<header>
+  <span class="name">Podcast Recall</span>
+  <div id="steps" class="steps hidden" aria-label="Setup steps"></div>
+  <nav id="tabs" class="hidden" aria-label="Main">
+    <a href="#ask" data-view="ask">Ask</a><a href="#findings" data-view="findings">Findings</a><a href="#settings" data-view="settings">Settings</a>
+  </nav>
+</header>
+<div id="banner" class="banner"></div>
+<main id="main" tabindex="-1"></main>
 <script>
 "use strict";
 const token = document.querySelector('meta[name="recall-token"]').content;
-const out = document.getElementById("out");
-const statusEl = document.getElementById("status");
-let lastRequestId = null;
+const main = document.getElementById("main");
+const bannerEl = document.getElementById("banner");
+const STEP_NAMES = ["Check", "Download", "Google", "Sources", "Library"];
+let state = null;          // last /api/app/state
+let view = null;           // current view name
+let asking = null;         // { controller, started } while a question runs
+let lastAnswer = null;     // keep the answer when the page re-renders
+const mem = {
+  get(k) { try { return localStorage.getItem("pr." + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem("pr." + k, v); } catch (e) { /* private mode */ } },
+  clear() { try { Object.keys(localStorage).filter((k) => k.startsWith("pr.")).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* ignore */ } },
+};
 
+// ------------------------------------------------------------------ helpers (text only, never HTML)
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;   // textContent only: transcript text is untrusted
+  if (text !== undefined && text !== null) e.textContent = text;   // textContent only: server text is untrusted
   return e;
 }
+function add(parent, ...children) { children.filter(Boolean).forEach((c) => parent.appendChild(typeof c === "string" ? document.createTextNode(c) : c)); return parent; }
+function button(label, onClick, cls) { const b = el("button", cls, label); b.type = "button"; b.onclick = onClick; return b; }
 function safeLink(url) {
   // only links of the exact shape we build on the server are made clickable
   return /^https:\/\/youtu\.be\/[A-Za-z0-9_-]{11}\?t=\d+$/.test(url) ? url : null;
 }
+function episodeLink(url) { const ok = safeLink(url); return ok ? ok.replace(/\?t=\d+$/, "") : null; }
+function link(text, href) { const a = el("a", null, text); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; }
+function gb(bytes) { return (bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1) + " GB"; }
+function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+function duration(ms) { const s = Math.round(ms / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
 async function api(path, options) {
-  const r = await fetch(path, Object.assign({ headers: { "Content-Type": "application/json", "X-Recall-Token": token } }, options));
+  let r;
+  try {
+    r = await fetch(path, Object.assign({ headers: { "Content-Type": "application/json", "X-Recall-Token": token } }, options));
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+    showNotRunning();
+    throw new Error("Podcast Recall isn't running.");
+  }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.detail || ("Request failed (" + r.status + ")"));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong on our side. Try again.");
   return data;
 }
-function renderAnswer(data) {
-  out.replaceChildren();
-  lastRequestId = data.request_id;
-  const answer = data.answer;
-  if (answer.status === "not_found") {
-    out.appendChild(el("div", "note", answer.summary || "I couldn't find that in your podcasts."));
-  } else {
-    if (answer.status === "premise_corrected") {
-      const n = el("div", "note", "The question assumes something the podcasts do not say.");
-      if (answer.summary) n.appendChild(el("div", "small", answer.summary + (data.note_not_quoted ? " (not quoted)" : "")));
-      out.appendChild(n);
-    }
-    answer.claims.forEach((claim) => {
-      const box = el("div", "claim");
-      claim.citations.forEach((c) => {
-        const card = el("div", "card");
-        card.appendChild(el("blockquote", null, "“" + c.quote + "”"));
-        const meta = el("div", "meta", c.show + ": " + c.title + ", at " + c.time + " ");
-        const href = safeLink(c.url);
-        if (href) {
-          const a = el("a", null, "Open at this moment");
-          a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
-          meta.appendChild(a);
-        }
-        card.appendChild(meta);
-        box.appendChild(card);
-      });
-      const summary = el("p", "summary");
-      summary.appendChild(el("span", "tag", "AI summary (may say more than the quote): "));
-      summary.appendChild(document.createTextNode(claim.text));   // text node only: untrusted
-      box.appendChild(summary);
-      out.appendChild(box);
-    });
-  }
-  if (data.dropped) {
-    out.appendChild(el("div", "note", data.dropped + (data.dropped === 1 ? " statement was" : " statements were") + " removed because its quote could not be verified."));
-  }
-  data.warnings.forEach((w) => out.appendChild(el("div", "small", "Warning: " + w)));
-  if (data.request_id !== null) {
-    const bar = el("div", "actions");
-    const up = el("button", null, "👍"), down = el("button", null, "👎"), save = el("button", null, "Save finding");
-    const msg = el("span", "small", "");
-    const send = async (path, body, done) => { try { await api(path, { method: "POST", body: JSON.stringify(body) }); msg.textContent = done; } catch (e) { msg.textContent = e.message; } };
-    up.onclick = () => send("/api/feedback", { request_id: data.request_id, thumbs: 1 }, "Thanks.");
-    down.onclick = () => send("/api/feedback", { request_id: data.request_id, thumbs: -1 }, "Thanks, noted.");
-    save.onclick = async () => { await send("/api/findings", { request_id: data.request_id }, "Saved."); loadSaved(); };
-    save.disabled = answer.status === "not_found";
-    bar.append(up, down, save, msg);
-    out.appendChild(bar);
-  }
-  out.appendChild(el("div", "small", "Answered in " + (data.latency_ms / 1000).toFixed(1) + " s by " + data.model));
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body || {}) });
+
+// ------------------------------------------------------------------ banners
+function showNotRunning() {
+  bannerEl.replaceChildren(add(el("div", "error"),
+    el("strong", null, "Podcast Recall isn't running. "),
+    "Double-click Podcast Recall in your Applications folder, then reload this page. ",
+    button("Reload", () => location.reload())));
 }
-async function loadSaved() {
-  const list = document.getElementById("saved-list");
+function renderBanner() {
+  bannerEl.replaceChildren();
+  if (!state) return;
+  if (state.library.needs_reconnect && state.google.flow.state !== "waiting") {
+    bannerEl.appendChild(add(el("div", "note"),
+      el("strong", null, "Time to reconnect Google. "),
+      "For this test version, Google asks you to sign in again every 7 days. Your library and findings are safe. ",
+      button("Reconnect", reconnect, "primary"),
+      el("div", "small", "Until you reconnect, new videos won't be added.")));
+  }
+}
+async function reconnect() {
+  try { await post("/api/app/connect"); refresh(); } catch (e) { alertBox(e.message); }
+}
+function alertBox(message) { main.prepend(el("div", "error", message)); }
+
+// ------------------------------------------------------------------ routing
+function setupStep(s) {
+  if (s.check_summary === "fail" || !mem.get("checked")) return 0;
+  if (!s.setup.ready_to_answer && !mem.get("downloadSeen")) return 1;
+  if (!s.google.connected) return 2;
+  if (!mem.get("sourcesSeen")) return 3;
+  if (!mem.get("libraryDone") && !s.library.ready_to_ask) return 4;
+  return -1;
+}
+function chooseView() {
+  const step = setupStep(state);
+  const hash = location.hash.replace("#", "");
+  if (step >= 0 && !["sources", "library"].includes(hash)) return ["check", "download", "google", "sources", "library"][step];
+  if (["ask", "findings", "settings", "sources", "library"].includes(hash)) return hash;
+  return "ask";
+}
+function renderChrome(step) {
+  const steps = document.getElementById("steps"), tabs = document.getElementById("tabs");
+  const inSetup = setupStep(state) >= 0;
+  steps.classList.toggle("hidden", !inSetup);
+  tabs.classList.toggle("hidden", inSetup);
+  steps.replaceChildren();
+  STEP_NAMES.forEach((name, i) => {
+    const s = el("span", null, (i < step ? "✓ " : (i + 1) + ". ") + name);
+    if (i === step) s.setAttribute("aria-current", "step");
+    steps.appendChild(s);
+  });
+  tabs.querySelectorAll("a").forEach((a) => {
+    if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+}
+const VIEWS = {};
+function render(force) {
+  if (!state) return;
+  const next = chooseView();
+  const changed = next !== view;
+  if (!changed && !force && VIEWS[view].live) { VIEWS[view].update(); renderBanner(); return; }
+  if (!changed && !force) { renderBanner(); return; }
+  view = next;
+  renderChrome(["check", "download", "google", "sources", "library"].indexOf(view));
+  renderBanner();
+  main.replaceChildren();
+  VIEWS[view].draw();
+  if (changed) main.focus();
+}
+async function refresh() {
   try {
-    const data = await api("/api/findings");
-    list.replaceChildren();
-    document.getElementById("saved-count").textContent = data.findings.length + (data.findings.length === 1 ? " finding" : " findings");
-    data.findings.forEach((f) => {
-      const row = el("div", "finding");
-      row.appendChild(el("span", "q", f.question + (f.note ? "  (note: " + f.note + ")" : "")));
-      const edit = el("button", null, "Edit note"), del = el("button", null, "Delete");
-      edit.onclick = async () => {
-        const note = window.prompt("Note for this finding", f.note);
-        if (note === null) return;
-        await api("/api/findings/" + f.finding_id, { method: "PUT", body: JSON.stringify({ note }) });
-        loadSaved();
-      };
-      del.onclick = async () => {
-        if (!window.confirm("Delete this finding? Files you already exported keep their copy.")) return;
-        await api("/api/findings/" + f.finding_id, { method: "DELETE" });
-        loadSaved();
-      };
-      row.append(edit, del);
-      list.appendChild(row);
-    });
-  } catch (e) { list.replaceChildren(el("div", "error", e.message)); }
+    state = await api("/api/app/state");
+    render(false);
+  } catch (e) { /* banner shown by api() */ }
 }
+window.addEventListener("hashchange", () => render(true));
+
+// ------------------------------------------------------------------ 1. system check
+VIEWS.check = {
+  draw() {
+    add(main, el("h1", null, "Welcome to Podcast Recall"),
+      el("p", null, "Ask questions about podcasts you've watched on YouTube. Every answer comes with the exact quote and a link to the moment it was said. Everything runs on this Mac — your history stays here."),
+      el("h2", null, "First, a quick check of your Mac"));
+    const list = el("div");
+    state.checks.forEach((c) => {
+      const icon = c.status === "ok" ? "✓" : c.status === "warn" ? "!" : "✕";
+      add(list, add(el("div", "check"), el("span", c.status === "ok" ? "ok" : null, icon), el("strong", null, c.label), el("span", null, c.detail)));
+    });
+    main.appendChild(list);
+    const fail = state.check_summary === "fail";
+    const intel = state.checks.some((c) => c.key === "chip" && c.status === "fail");
+    if (fail) {
+      main.appendChild(el("p", null, intel ? "Sorry — this test version can't run on this Mac. Let us know and we'll sort something out." : "Fix the item marked ✕, then press Check again."));
+      main.appendChild(add(el("div", "row"), intel ? button("Send feedback", () => { location.hash = "settings"; mem.set("checked", "1"); }) : button("Check again", () => refresh().then(() => render(true)), "primary")));
+    } else {
+      add(main, el("p", "ok", "✓ Your Mac is ready."),
+        add(el("div", "row"), button("Continue", () => { mem.set("checked", "1"); post("/api/app/setup").catch(() => {}); render(true); }, "primary")));
+    }
+    main.appendChild(el("p", "small", "About 20 minutes to set up, most of it waiting. You can leave this page open and do other things."));
+  },
+};
+
+// ------------------------------------------------------------------ 2. downloads
+function setupList(container) {
+  container.replaceChildren();
+  state.setup.items.forEach((item) => {
+    const card = el("div", "card");
+    const head = el("div", null);
+    add(head, el("strong", null, item.label), " ", el("span", item.state === "done" ? "ok" : "small", item.state === "done" ? "✓ Ready" : item.state === "error" ? "✕ Stopped" : item.state === "working" ? "Downloading…" : "Waiting"));
+    card.appendChild(head);
+    if (item.state !== "done") {
+      const bar = el("progress");
+      if (item.percent !== null) { bar.max = 100; bar.value = item.percent; }
+      bar.setAttribute("aria-label", item.label);
+      card.appendChild(bar);
+      if (item.total_bytes) card.appendChild(el("div", "small", gb(item.done_bytes) + " of " + gb(item.total_bytes)));
+    }
+    if (item.state === "error" && item.message) card.appendChild(el("div", "error", item.message));
+    container.appendChild(card);
+  });
+}
+VIEWS.download = {
+  live: true,
+  draw() {
+    add(main, el("h1", null, "Downloading the AI models"),
+      el("p", null, "Podcast Recall uses AI models that run on your Mac, so your questions never leave it. This is a one-time download."),
+      el("p", "small", "You can close this page — the download keeps going. Closing Podcast Recall pauses it."));
+    this.list = el("div"); main.appendChild(this.list);
+    this.actions = el("div", "row"); main.appendChild(this.actions);
+    this.update();
+  },
+  update() {
+    setupList(this.list);
+    this.actions.replaceChildren();
+    if (state.setup.error) this.actions.appendChild(button("Try again", () => post("/api/app/setup").then(refresh), "primary"));
+    if (state.setup.ready_to_answer) {
+      this.actions.appendChild(button("Continue", () => { mem.set("downloadSeen", "1"); render(true); }, "primary"));
+    } else {
+      this.actions.appendChild(button("Connect Google while this downloads", () => { mem.set("downloadSeen", "1"); render(true); }));
+    }
+  },
+};
+
+// ------------------------------------------------------------------ 3. Google
+VIEWS.google = {
+  live: true,
+  draw() {
+    add(main, el("h1", null, "Connect your YouTube account"),
+      el("p", null, "Podcast Recall reads which videos you've liked, your playlists and your subscriptions, so it knows which podcasts to look in."));
+    const ul = el("div");
+    ["It can only read. It can't post, like, subscribe or change anything.", "Your history stays on this Mac.", "You can disconnect any time in Settings."]
+      .forEach((t) => ul.appendChild(el("div", null, "✓ " + t)));
+    main.appendChild(ul);
+    this.box = el("div"); main.appendChild(this.box);
+    this.update();
+  },
+  update() {
+    const flow = state.google.flow;
+    this.box.replaceChildren();
+    if (flow.state === "waiting") {
+      add(this.box, el("p", null, "Finish signing in on the Google tab. This page will update by itself."), el("progress"));
+      return;
+    }
+    if (flow.state === "error") this.box.appendChild(el("div", "note", flow.message));
+    add(this.box, add(el("div", "row"), button("Continue with Google", () => post("/api/app/connect").then(refresh).catch((e) => alertBox(e.message)), "primary")),
+      el("p", "small", "Google will say this app \"hasn't been verified\". That's expected for a test version — choose Continue. When Google asks, allow \"View your YouTube account\"."));
+  },
+};
+
+// ------------------------------------------------------------------ 4. sources
+VIEWS.sources = {
+  draw() {
+    add(main, el("h1", null, "Choose what to search"),
+      el("p", null, "We found these in your YouTube account. Untick anything you don't want in your library. You can change this later in Settings."));
+    this.box = el("div", null); main.appendChild(this.box);
+    this.box.appendChild(el("p", "muted", "Looking through your YouTube account…"));
+    this.load();
+  },
+  async load() {
+    let data;
+    try { data = await api("/api/app/sources"); } catch (e) { this.box.replaceChildren(el("div", "error", e.message)); return; }
+    const box = this.box; box.replaceChildren();
+    const groups = [
+      ["Liked videos", (s) => s.kind === "liked", ""],
+      ["Your playlists", (s) => s.kind === "playlist", "You don't have any playlists."],
+      ["Podcast subscriptions", (s) => s.kind === "channel" && s.podcast, "No podcast channels found yet. They are detected while your library is built, so look again in a few minutes."],
+    ];
+    groups.forEach(([title, test, empty]) => {
+      const card = add(el("div", "card"), el("strong", null, title));
+      if (title === "Podcast subscriptions") card.appendChild(el("div", "small", "We picked out the channels that have a podcast feed. Only episodes from the last 90 days are included."));
+      const items = data.sources.filter(test);
+      if (!items.length && empty) card.appendChild(el("div", "small", empty));
+      items.forEach((s) => card.appendChild(this.row(s)));
+      box.appendChild(card);
+    });
+    const others = data.sources.filter((s) => s.kind === "channel" && !s.podcast);
+    if (others.length) {
+      const det = el("details"); det.appendChild(el("summary", "small", "Show " + plural(others.length, "other subscription", "other subscriptions")));
+      det.appendChild(el("div", "small", "These channels have no podcast feed we could match, so their videos can't be added."));
+      others.forEach((s) => det.appendChild(add(el("div", "source muted"), "— " + s.label)));
+      box.appendChild(det);
+    }
+    add(box, el("p", "small", "Shorts and music videos are skipped automatically."),
+      add(el("div", "row"), button(mem.get("sourcesSeen") ? "Save and update my library" : "Build my library", () => this.done(), "primary"),
+        button("Look again", () => { this.box.replaceChildren(el("p", "muted", "Looking…")); this.load(); })));
+  },
+  row(s) {
+    const label = el("label", "source");
+    const box = el("input"); box.type = "checkbox"; box.checked = s.enabled;
+    box.onchange = async () => {
+      box.disabled = true;
+      try { await api("/api/app/sources", { method: "PUT", body: JSON.stringify({ source: s.source, enabled: box.checked }) }); this.changed = true; }
+      catch (e) { box.checked = !box.checked; alertBox(e.message); }
+      finally { box.disabled = false; }
+    };
+    add(label, box, el("span", null, s.label), el("span", "small", s.videos ? plural(s.videos, "video", "videos") : (s.feed_title ? "podcast: " + s.feed_title : "")));
+    return label;
+  },
+  async done() {
+    const first = !mem.get("sourcesSeen");
+    mem.set("sourcesSeen", "1");
+    if (this.changed || first) { try { await post("/api/app/library/sync"); } catch (e) { /* a build may already be running */ } }
+    this.changed = false;
+    location.hash = first ? "library" : "settings";
+    await refresh(); render(true);
+  },
+};
+
+// ------------------------------------------------------------------ 5. library build
+VIEWS.library = {
+  live: true,
+  draw() {
+    add(main, el("h1", null, "Building your library"),
+      el("p", null, "We're fetching each episode's words so you can search them. You can start asking as soon as a few are ready."));
+    this.box = el("div"); main.appendChild(this.box);
+    this.update();
+  },
+  update() {
+    const lib = state.library, c = lib.counts || {};
+    const box = this.box; box.replaceChildren();
+    box.appendChild(add(el("div", "card"), el("div", null, plural(c.searchable || 0, "episode", "episodes") + " ready to search"),
+      el("div", "small", (c.library_videos || 0) + " videos in your library · " + (c.episodes || 0) + " matched to podcast episodes · " + (c.transcribed || 0) + " transcribed")));
+    if (lib.running) {
+      const card = add(el("div", "card"), el("strong", null, "Step " + lib.stage_number + " of " + lib.stage_count + ": " + lib.stage_label));
+      const bar = el("progress"); if (lib.total) { bar.max = lib.total; bar.value = lib.position; }
+      bar.setAttribute("aria-label", lib.stage_label);
+      card.appendChild(bar);
+      if (lib.detail) card.appendChild(el("div", "small", lib.detail));
+      if (lib.stage === "transcribe") card.appendChild(el("div", "small", "Some episodes have no transcript, so your Mac is listening to them. This is the slow part."));
+      box.appendChild(card);
+    } else if (lib.last_run) {
+      box.appendChild(el("p", lib.last_run.state === "done" ? "ok" : "muted", lib.last_run.state === "done" ? "✓ Your library is up to date." : "The last update stopped early. It will continue next time, or press Check for new videos in Settings."));
+    }
+    if (!state.setup.ready) box.appendChild(el("div", "small", "Waiting for the AI models to finish downloading before episodes can be made searchable."));
+    ((lib.last_run && lib.last_run.notes) || []).forEach((n) => box.appendChild(el("div", "small", n)));
+    if (c.failed) box.appendChild(el("div", "small", plural(c.failed, "episode", "episodes") + " couldn't be added. No action needed."));
+    if (lib.ready_to_ask) {
+      box.appendChild(add(el("div", "goodbox"), el("strong", null, lib.running ? "You can start asking now. " : "Your library is ready. "),
+        lib.running ? "Answers will only use the " + plural(c.searchable, "episode", "episodes") + " that are ready. More are added as we go. " : "",
+        button("Start asking", () => { mem.set("libraryDone", "1"); location.hash = "ask"; render(true); }, "primary")));
+    }
+  },
+};
+
+// ------------------------------------------------------------------ 6. ask
+const EXAMPLES_FALLBACK = ["What did guests say about sleep?", "What books were recommended?", "What advice was given about starting a business?", "Has anyone talked about running?"];
+VIEWS.ask = {
+  live: true,
+  draw() {
+    this.strip = el("div", "small"); main.appendChild(this.strip);
+    const form = el("form");
+    const q = el("textarea"); q.id = "q"; q.maxLength = 1000; q.rows = 1; q.placeholder = "Ask anything about your podcasts…"; q.setAttribute("aria-label", "Your question");
+    q.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
+    this.go = el("button", "primary", "Ask"); this.go.type = "submit";
+    const more = el("details"); more.appendChild(el("summary", "small", "More options"));
+    this.show = el("input"); this.show.type = "text"; this.show.maxLength = 200; this.show.placeholder = "Show name (optional)";
+    this.since = el("input"); this.since.type = "date"; this.until = el("input"); this.until.type = "date";
+    add(more, add(el("div", "row"), this.show, add(el("label", "small"), "From ", this.since), add(el("label", "small"), "To ", this.until)));
+    add(form, q, add(el("div", "row"), this.go), more);
+    form.onsubmit = (e) => { e.preventDefault(); if (asking) { asking.controller.abort(); return; } this.ask(q.value.trim()); };
+    this.q = q;
+    main.appendChild(form);
+    this.status = el("div"); this.status.setAttribute("role", "status"); main.appendChild(this.status);
+    this.out = el("div"); main.appendChild(this.out);
+    if (lastAnswer) this.renderAnswer(lastAnswer); else this.examples();
+    this.update();
+  },
+  update() {
+    const lib = state.library, c = lib.counts || {};
+    this.strip.replaceChildren();
+    if (lib.running) {
+      const a = el("a", null, "Details"); a.href = "#library";
+      add(this.strip, "Still adding episodes · " + (c.searchable || 0) + " of " + (c.episodes || 0) + " ready · ", a);
+    }
+    if (!state.setup.ready_to_answer) this.strip.appendChild(el("div", "note", "The answer model is still downloading. You can ask once it's ready (see Settings)."));
+  },
+  async examples() {
+    let list = EXAMPLES_FALLBACK;
+    try { const d = await api("/api/app/examples"); if (d.examples && d.examples.length) list = d.examples; } catch (e) { /* fallback */ }
+    if (lastAnswer || asking) return;
+    const chips = el("div", "chips");
+    list.forEach((t) => chips.appendChild(button(t, () => { this.q.value = t; this.ask(t); })));
+    this.out.replaceChildren(el("h2", null, "Try asking"), chips,
+      el("p", "small", "Ask about what was said. Podcast Recall only answers from your own episodes, and shows you the exact words."));
+  },
+  async ask(question) {
+    if (!question) return;
+    const body = { question };
+    if (this.show.value.trim()) body.show = this.show.value.trim();
+    if (this.since.value) body.since = this.since.value;
+    if (this.until.value) body.until = this.until.value;
+    const controller = new AbortController();
+    asking = { controller, started: Date.now() };
+    this.go.textContent = "Stop";
+    lastAnswer = null;
+    const n = (state.library.counts || {}).searchable || 0;
+    const card = add(el("div", "card"), el("strong", null, "“" + question + "”"));
+    const steps = el("div", "waitsteps");
+    const labels = ["Searching your " + plural(n, "episode", "episodes"), "Reading the best moments", "Writing an answer and checking every quote"];
+    const rows = labels.map((t) => el("div", null));
+    rows.forEach((r) => steps.appendChild(r));
+    const bar = el("progress"); bar.setAttribute("aria-label", "Working on your answer");
+    const time = el("div", "small");
+    add(card, steps, bar, time);
+    this.out.replaceChildren(card);
+    const tick = () => {
+      const s = (Date.now() - asking.started) / 1000;
+      const at = s < 4 ? 0 : s < 12 ? 1 : 2;
+      rows.forEach((r, i) => { r.textContent = (i < at ? "✓ " : i === at ? "● " : "○ ") + labels[i]; });
+      let t = Math.round(s) + " s — answers usually take about a minute and a half.";
+      if (s > 100) t += " Still working — longer questions take more time.";
+      if (s > 180) t += " This is taking longer than usual. You can keep waiting or press Stop and try a shorter question.";
+      time.textContent = t;
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    try {
+      const data = await api("/api/ask", { method: "POST", body: JSON.stringify(body), signal: controller.signal });
+      lastAnswer = data;
+      if (view === "ask") this.renderAnswer(data);
+      if (document.hidden) { document.title = "Answer ready — Podcast Recall"; }
+    } catch (e) {
+      if (view === "ask") this.out.replaceChildren(e.name === "AbortError"
+        ? el("div", "muted", "Stopped. (The answer may still finish in the background; ask again in a moment.)")
+        : add(el("div", "error"), e.message + " ", button("Try again", () => this.ask(question))));
+    } finally {
+      clearInterval(timer);
+      asking = null;
+      if (this.go) this.go.textContent = "Ask";
+    }
+  },
+  renderAnswer(data) {
+    const out = this.out; out.replaceChildren();
+    const answer = data.answer;
+    const n = (state.library.counts || {}).searchable || 0;
+    if (answer.status === "not_found") {
+      const card = add(el("div", "card"), el("strong", null, "🔍 That isn't in your library."),
+        el("p", null, "We searched your " + plural(n, "episode", "episodes") + " and couldn't find anyone talking about this. Try different words, or check that the show is ticked in Settings → Sources."));
+      if (state.library.running) card.appendChild(el("p", "small", "Only " + n + " of " + ((state.library.counts || {}).episodes || n) + " episodes are ready so far, so it may turn up later."));
+      out.appendChild(card);
+    } else {
+      if (answer.status === "premise_corrected") {
+        const box = add(el("div", "note"), el("strong", null, "Heads up: the podcasts don't quite say that. "));
+        if (answer.summary) box.appendChild(el("span", null, answer.summary + (data.note_not_quoted ? " (not quoted)" : "")));
+        out.appendChild(box);
+      }
+      answer.claims.forEach((claim) => {
+        const box = el("div", "claim");
+        const text = el("p", "text"); text.appendChild(document.createTextNode(claim.text));   // text node only: untrusted
+        const tag = el("span", "tag", "Summary ⓘ"); tag.title = "Written by the AI. The quote below is the exact words.";
+        text.appendChild(tag);
+        box.appendChild(text);
+        claim.citations.forEach((c) => box.appendChild(citationCard(c)));
+        out.appendChild(box);
+      });
+    }
+    if (data.dropped) out.appendChild(el("p", "small", "We left out " + plural(data.dropped, "statement", "statements") + " because we couldn't find its exact words in the episode."));
+    data.warnings.forEach((w) => out.appendChild(el("p", "small", w)));
+    if (data.request_id !== null) out.appendChild(rateBar(data, answer.status === "not_found"));
+    out.appendChild(el("p", "small", "Answered in " + duration(data.latency_ms)));
+  },
+};
+function citationCard(c) {
+  const card = el("div", "card cite");
+  card.appendChild(el("div", "small", c.show));
+  const ep = episodeLink(c.url);
+  card.appendChild(ep ? link(c.title, ep) : el("div", null, c.title));
+  const quote = el("blockquote", null, "“" + c.quote + "”");
+  card.appendChild(quote);
+  const row = el("div", "row");
+  row.appendChild(el("span", "small ok", "✓ Exact words"));
+  const href = safeLink(c.url);
+  if (href) { const a = link("▶ Watch at " + c.time, href); a.className = "watch"; row.appendChild(a); }
+  card.appendChild(row);
+  return card;
+}
+function rateBar(data, notFound) {
+  const wrap = el("div");
+  const bar = el("div", "row");
+  const msg = el("span", "small");
+  const up = button("👍", null), down = button("👎", null);
+  up.setAttribute("aria-label", "Good answer"); down.setAttribute("aria-label", "Bad answer");
+  [up, down].forEach((b) => b.setAttribute("aria-pressed", "false"));
+  const send = async (thumbs, note) => {
+    try { await post("/api/feedback", { request_id: data.request_id, thumbs, note: note || "" }); msg.textContent = "Thanks!"; }
+    catch (e) { msg.textContent = e.message; }
+  };
+  up.onclick = () => { up.setAttribute("aria-pressed", "true"); down.setAttribute("aria-pressed", "false"); send(1); };
+  down.onclick = () => {
+    down.setAttribute("aria-pressed", "true"); up.setAttribute("aria-pressed", "false");
+    const box = el("div", "card");
+    const reasons = el("div", "chips"); let chosen = "";
+    ["Wrong quote", "Missed something", "Not useful", "Other"].forEach((r) => reasons.appendChild(button(r, () => { chosen = r; reasons.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === r))); })));
+    const text = el("input"); text.type = "text"; text.maxLength = 400; text.placeholder = "What was wrong? (optional)";
+    add(box, reasons, text, add(el("div", "row"), button("Send", () => { send(-1, [chosen, text.value.trim()].filter(Boolean).join(": ")); box.remove(); }, "primary")));
+    wrap.appendChild(box);
+  };
+  add(bar, up, down);
+  if (!notFound) {
+    const save = button("☆ Save finding", async () => {
+      if (save.dataset.saved) return;
+      try { await post("/api/findings", { request_id: data.request_id }); save.textContent = "★ Saved"; save.dataset.saved = "1"; msg.textContent = "Saved to Findings."; }
+      catch (e) { msg.textContent = e.message; }
+    });
+    bar.appendChild(save);
+  }
+  bar.appendChild(msg);
+  wrap.prepend(bar);
+  return wrap;
+}
+window.addEventListener("focus", () => { document.title = "Podcast Recall"; });
+
+// ------------------------------------------------------------------ 7. findings
+VIEWS.findings = {
+  draw() {
+    this.head = el("h1", null, "Your findings"); main.appendChild(this.head);
+    add(main, add(el("div", "row"), button("Download for reading (Markdown)", () => download("md")), button("Download for your phone (HTML)", () => download("html"))),
+      el("p", "small", "Files include your questions and short quotes. Open the HTML one on your phone by AirDropping it."));
+    this.msg = el("div"); main.appendChild(this.msg);
+    this.list = el("div"); main.appendChild(this.list);
+    this.load();
+  },
+  async load() {
+    let data;
+    try { data = await api("/api/findings"); } catch (e) { this.list.replaceChildren(el("div", "error", e.message)); return; }
+    this.head.textContent = "Your findings · " + data.findings.length + " saved";
+    this.list.replaceChildren();
+    if (!data.findings.length) {
+      add(this.list, el("p", null, "☆ No findings yet."), el("p", "muted", "When an answer is useful, press Save finding. It'll appear here so you can download it later."), button("Go to Ask", () => { location.hash = "ask"; }));
+      return;
+    }
+    data.findings.forEach((f) => this.list.appendChild(this.item(f)));
+  },
+  item(f) {
+    const row = el("div", "finding");
+    const draw = () => {
+      row.replaceChildren(el("strong", null, f.question), el("div", "small", (f.saved_at || "").slice(0, 10)));
+      if (f.note) row.appendChild(el("em", null, f.note));
+      row.appendChild(add(el("div", "row"), button("Edit note", edit), button("Delete", confirmDelete)));
+    };
+    const edit = () => {
+      const t = el("textarea"); t.value = f.note || ""; t.maxLength = 1000; t.rows = 2; t.style.width = "100%";
+      row.replaceChildren(el("strong", null, f.question), t, add(el("div", "row"),
+        button("Save", async () => { try { await api("/api/findings/" + f.finding_id, { method: "PUT", body: JSON.stringify({ note: t.value }) }); f.note = t.value; draw(); } catch (e) { alertBox(e.message); } }, "primary"),
+        button("Cancel", draw)));
+      t.focus();
+    };
+    const confirmDelete = () => {
+      row.replaceChildren(el("strong", null, f.question), el("p", null, "Delete this finding? Files you already downloaded keep their copy."), add(el("div", "row"),
+        button("Delete", async () => { try { await api("/api/findings/" + f.finding_id, { method: "DELETE" }); this.load(); } catch (e) { alertBox(e.message); } }, "red"),
+        button("Keep", draw)));
+    };
+    draw();
+    return row;
+  },
+};
 async function download(format) {
-  const r = await fetch("/api/findings/export?format=" + format, { headers: { "X-Recall-Token": token } });
-  if (!r.ok) { document.getElementById("saved-count").textContent = "Export failed."; return; }
+  let r;
+  try { r = await fetch("/api/findings/export?format=" + format, { headers: { "X-Recall-Token": token } }); } catch (e) { showNotRunning(); return; }
+  if (!r.ok) { alertBox("Couldn't create the file. Try again."); return; }
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement("a");
   a.href = url; a.download = "podcast-recall-findings." + format;
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
-document.getElementById("dl-md").onclick = () => download("md");
-document.getElementById("dl-html").onclick = () => download("html");
-loadSaved();
-document.getElementById("f").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const body = { question: document.getElementById("q").value.trim() };
-  const show = document.getElementById("show").value.trim();
-  const since = document.getElementById("since").value, until = document.getElementById("until").value;
-  if (show) body.show = show;
-  if (since) body.since = since;
-  if (until) body.until = until;
-  if (!body.question) return;
-  const go = document.getElementById("go");
-  go.disabled = true; out.replaceChildren(); statusEl.textContent = "Searching your podcasts and writing an answer. This can take up to a minute.";
-  try {
-    renderAnswer(await api("/api/ask", { method: "POST", body: JSON.stringify(body) }));
-    statusEl.textContent = "";
-  } catch (err) {
-    statusEl.textContent = "";
-    out.appendChild(el("div", "error", err.message));
-  } finally { go.disabled = false; }
-});
+
+// ------------------------------------------------------------------ 8. settings
+VIEWS.settings = {
+  live: true,
+  draw() {
+    main.appendChild(el("h1", null, "Settings"));
+    this.google = el("div", "card"); this.library = el("div", "card"); this.setup = el("div", "card");
+    const sources = add(el("div", "card"), el("strong", null, "Sources"), el("p", "small", "Liked videos, playlists and podcast channels in your library."), button("Change sources", () => { location.hash = "sources"; }));
+    add(main, this.google, sources, this.library, this.feedbackCard(), this.setup, this.deleteCard());
+    if (state.can_quit) main.appendChild(add(el("div", "card"), el("strong", null, "Quit"), el("p", "small", "Stops Podcast Recall and its AI models. Double-click the app to start it again."), button("Quit Podcast Recall", quitApp)));
+    this.update();
+  },
+  update() {
+    const g = state.google, lib = state.library;
+    this.google.replaceChildren(el("strong", null, "Google account"));
+    if (lib.needs_reconnect) this.google.appendChild(el("p", "note", "Signed out — reconnect to add new videos."));
+    else this.google.appendChild(el("p", null, g.connected ? "Connected as " + (g.channel || "your YouTube account") : "Not connected."));
+    if (g.flow.state === "waiting") this.google.appendChild(el("p", "small", "Finish signing in on the Google tab…"));
+    if (g.flow.state === "error") this.google.appendChild(el("p", "note", g.flow.message));
+    this.google.appendChild(button(g.connected ? "Reconnect Google" : "Continue with Google", reconnect));
+
+    const c = lib.counts || {};
+    this.library.replaceChildren(el("strong", null, "Library"),
+      el("p", null, plural(c.searchable || 0, "episode", "episodes") + " searchable" + (lib.last_run && lib.last_run.finished_at ? " · last updated " + String(lib.last_run.finished_at).replace("T", " ").slice(0, 16) : "")));
+    if (lib.running) { const a = el("a", null, "Show progress"); a.href = "#library"; add(this.library, el("p", "small", lib.stage_label + "… "), a); }
+    const sync = button("Check for new videos", async () => { try { await post("/api/app/library/sync"); refresh(); } catch (e) { alertBox(e.message); } });
+    sync.disabled = lib.running || !g.connected || lib.needs_reconnect;
+    this.library.appendChild(sync);
+    if (lib.needs_reconnect) this.library.appendChild(el("div", "small", "Reconnect Google first."));
+
+    this.setup.replaceChildren(el("strong", null, "About"),
+      el("p", "small", "Version " + state.version + " · Answer model: " + state.model + " (" + state.ram + " Mac) · Stored on this Mac in your user folder."));
+    if (!state.setup.ready) { const list = el("div"); this.setup.appendChild(list); setupList(list); }
+    if (state.setup.error) this.setup.appendChild(button("Try the download again", () => post("/api/app/setup").then(refresh)));
+  },
+  feedbackCard() {
+    const card = add(el("div", "card"), el("strong", null, "Send feedback"));
+    const t = el("textarea"); t.rows = 4; t.maxLength = 2000; t.style.width = "100%"; t.placeholder = "Tell us what worked, what didn't, or what confused you.";
+    const msg = el("div", "small");
+    add(card, t, el("p", "small", "A short technical report is added (versions and counts; no questions, quotes or video titles)."),
+      add(el("div", "row"), button("Send", async () => {
+        try {
+          const d = await post("/api/app/feedback", { message: t.value });
+          msg.replaceChildren("Saved on this Mac. ");
+          if (d.mailto && /^mailto:/.test(d.mailto)) { const a = el("a", null, "Open an email to send it"); a.href = d.mailto; msg.appendChild(a); a.click(); }
+          t.value = "";
+        } catch (e) { msg.textContent = e.message; }
+      }, "primary")), msg);
+    return card;
+  },
+  deleteCard() {
+    const card = add(el("div", "card danger"), el("strong", null, "Delete my data"),
+      el("p", "small", "Removes your library, findings, ratings and Google connection from this Mac. The app and the downloaded AI models stay, so you can start again."));
+    const open = button("Delete my data…", () => {
+      const box = add(el("div", "error"), el("strong", null, "Delete everything?"),
+        el("p", null, "This removes your library, findings and your Google connection from this Mac. It can't be undone. Download your findings first if you want to keep them."));
+      const models = el("input"); models.type = "checkbox";
+      const typed = el("input"); typed.type = "text"; typed.placeholder = "Type DELETE to confirm"; typed.setAttribute("aria-label", "Type DELETE to confirm");
+      const go = button("Delete everything", async () => {
+        if (typed.value.trim() !== "DELETE") return;   // never delete without the typed confirmation
+        go.disabled = true;
+        try {
+          const d = await post("/api/app/delete", { confirm: true, remove_models: models.checked });
+          mem.clear(); lastAnswer = null;
+          main.replaceChildren(el("h1", null, "All your data is gone from this Mac."));
+          d.warnings.forEach((w) => main.appendChild(el("p", "small", w)));
+          main.appendChild(button("Start again", () => { location.hash = ""; refresh().then(() => render(true)); }, "primary"));
+        } catch (e) { alertBox(e.message); go.disabled = false; }
+      }, "red");
+      go.disabled = true;
+      typed.oninput = () => { go.disabled = typed.value.trim() !== "DELETE"; };
+      add(box, add(el("label", "small"), models, " Also remove the AI models (about 10 GB; they download again next time)"),
+        add(el("div", "row"), button("Download findings", () => download("html")), typed), add(el("div", "row"), button("Cancel", () => box.remove()), go));
+      card.appendChild(box);
+      typed.focus();
+    });
+    card.appendChild(open);
+    return card;
+  },
+};
+async function quitApp() {
+  try { await post("/api/app/quit"); } catch (e) { /* already stopping */ }
+  clearInterval(poller);
+  main.replaceChildren(el("h1", null, "Podcast Recall has stopped."), el("p", null, "Double-click Podcast Recall in your Applications folder to start it again."));
+  bannerEl.replaceChildren();
+}
+
+// ------------------------------------------------------------------ start
+const poller = setInterval(refresh, 2500);
+refresh();
 </script>
 </body>
 </html>

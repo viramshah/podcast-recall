@@ -163,3 +163,16 @@ Ollama must be running, with the embedding model and the answer model pulled.
 make test    # pytest
 make lint    # ruff
 ```
+
+## R1 tester app (Mac, Apple Silicon)
+
+A double-click app for testers: it starts the local server and opens the chat in the browser,
+then walks through a system check, the AI model downloads, Continue with Google, sources and the
+library build. No terminal needed.
+
+- Build it: `make app` (see [`packaging/README.md`](packaging/README.md), including where the
+  Google client and Podcast Index key go; they are never committed).
+- Give testers: the `.dmg` and [`docs/R1_Tester_Guide.md`](docs/R1_Tester_Guide.md).
+- Accuracy and the citation gate: [`docs/R1_Accuracy_Report.md`](docs/R1_Accuracy_Report.md);
+  re-run the gate with `python -m podcast_recall.citation_gate --library data/golden/eval_library.csv evals/scorecards/*.answers.jsonl`.
+- CI (`.github/workflows/tests.yml`) runs `uv sync && make test` and builds the app on macOS.

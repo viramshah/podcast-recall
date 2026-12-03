@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -76,8 +77,38 @@ def download_audio(
     return final, info
 
 
+_FFMPEG_DURATION = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
+_FFMPEG_AUDIO = re.compile(r"Stream #\S+.*?: Audio:")
+
+
+def _probe_with_ffmpeg(path: Path, runner: Callable) -> AudioInfo:
+    """The tester app may have ffmpeg without ffprobe (R1): read `ffmpeg -i`'s description."""
+    try:
+        completed = runner(["ffmpeg", "-hide_banner", "-i", str(path)], capture_output=True,
+                           text=True, timeout=120, check=False)
+    except FileNotFoundError:
+        raise ConfigError(
+            "ffmpeg is not installed. In the app: reinstall Podcast Recall. "
+            "On the command line: brew install ffmpeg"
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise AudioError("ffmpeg took too long to read the file") from None
+    text = completed.stderr or ""
+    if not _FFMPEG_AUDIO.findall(text):
+        raise AudioError("the file has no audio stream")
+    match = next(_FFMPEG_DURATION.finditer(text), None)
+    duration = 0.0
+    if match:
+        hours, minutes, seconds = match.groups()
+        duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    if duration <= 0:
+        raise AudioError("the audio has no length")
+    return AudioInfo(duration)
+
+
 def probe_audio(path: Path, runner: Callable = subprocess.run) -> AudioInfo:
-    """Use `ffprobe` to confirm the file has an audio stream and a length above 0."""
+    """Use `ffprobe` to confirm the file has an audio stream and a length above 0. Without
+    ffprobe, `ffmpeg -i` is used instead."""
     command = [
         "ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type",
         "-of", "json", str(path),
@@ -85,7 +116,7 @@ def probe_audio(path: Path, runner: Callable = subprocess.run) -> AudioInfo:
     try:
         completed = runner(command, capture_output=True, text=True, timeout=120, check=False)
     except FileNotFoundError:
-        raise ConfigError("ffprobe is not installed. Run: brew install ffmpeg") from None
+        return _probe_with_ffmpeg(path, runner)
     except subprocess.TimeoutExpired:
         raise AudioError("ffprobe took too long to read the file") from None
     if completed.returncode != 0:

@@ -30,3 +30,7 @@ class SyncAlreadyRunning(PodcastRecallError):
 
 class TransientError(PodcastRecallError):
     """A retryable failure (network error, HTTP 5xx or 429). Never escapes the client."""
+
+
+class DifferentAccount(ConfigError):
+    """A sign-in for a different YouTube account than the one this user name is linked to."""

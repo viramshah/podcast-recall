@@ -1,0 +1,50 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Full test suite (macOS, Apple Silicon)
+    runs-on: macos-14
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync
+      - name: Run the tests
+        run: make test
+      - name: Lint
+        run: make lint
+
+  build-app:
+    name: Build the tester app (no secrets)
+    runs-on: macos-14
+    needs: test
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build Podcast Recall.app and the .dmg
+        env:
+          PR_ALLOW_MISSING_SECRETS: "1"
+          PR_VERSION: ci
+        run: bash packaging/build_app.sh
+      - name: Check the built app
+        run: |
+          "dist/Podcast Recall.app/Contents/MacOS/PodcastRecall" --self-check
+          codesign --verify --deep --strict "dist/Podcast Recall.app"
+          test -f "dist/PodcastRecall-ci.dmg"

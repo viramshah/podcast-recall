@@ -20,3 +20,8 @@ evals/judge_sheet*.csv
 evals/judge_agreement*.csv
 evals/grade_sheet*.csv
 evals/false_premise_review.csv
+
+# R1 tester app build: secrets are read at build time and only written into dist/
+packaging/build_config.local.json
+build/
+dist/
