@@ -223,14 +223,70 @@ def set_podcast_flag(conn: sqlite3.Connection, user_id: str, channel_id: str, va
 
 
 def effective_podcast_channels(conn: sqlite3.Connection, user_id: str) -> list[ChannelInfo]:
-    """Channels that are both subscribed and marked as podcast."""
+    """Subscribed channels whose uploads are synced: marked as podcast by hand (D9), or found to
+    have a podcast feed (R1 auto-detection), and not switched off in the sources picker."""
     rows = conn.execute(
         "SELECT uc.channel_id, c.title, c.uploads_playlist_id FROM user_channels uc "
         "JOIN channels c ON c.channel_id = uc.channel_id "
-        "WHERE uc.user_id = ? AND uc.subscribed = 1 AND uc.is_podcast = 1 ORDER BY c.title",
+        "LEFT JOIN channel_feeds cf ON cf.channel_id = uc.channel_id "
+        "LEFT JOIN source_prefs sp ON sp.user_id = uc.user_id "
+        "AND sp.source = 'channel:' || uc.channel_id "
+        "WHERE uc.user_id = ? AND uc.subscribed = 1 "
+        "AND (uc.is_podcast = 1 OR cf.feed_id IS NOT NULL) "
+        "AND COALESCE(sp.enabled, 1) = 1 ORDER BY c.title",
         (user_id,),
     ).fetchall()
     return [ChannelInfo(r[0], r[1], r[2]) for r in rows]
+
+
+# ---------------------------------------------------------------------------- sources picker (R1)
+
+
+def source_enabled_map(conn: sqlite3.Connection, user_id: str) -> dict[str, bool]:
+    """Sources with an explicit on/off choice. Missing sources use their default."""
+    return {
+        row[0]: bool(row[1])
+        for row in conn.execute(
+            "SELECT source, enabled FROM source_prefs WHERE user_id = ?", (user_id,)
+        )
+    }
+
+
+def set_source_enabled(
+    conn: sqlite3.Connection, user_id: str, source: str, enabled: bool, now: str
+) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO source_prefs (user_id, source, enabled, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id, source) DO UPDATE SET enabled = excluded.enabled, "
+            "updated_at = excluded.updated_at",
+            (user_id, source, 1 if enabled else 0, now),
+        )
+
+
+def excluded_videos(conn: sqlite3.Connection, ids: Sequence[str]) -> dict[str, str]:
+    """{video_id: 'short' or 'music'} for stored videos the shorts and music filter leaves out."""
+    from podcast_recall import mediafilter
+
+    result: dict[str, str] = {}
+    for part in _chunks(list(ids), 500):
+        marks = ",".join("?" * len(part))
+        for row in conn.execute(
+            "SELECT v.video_id, v.title, v.description, v.duration_s, v.category_id, "
+            "v.is_live_or_upcoming, c.title AS channel_title FROM videos v "
+            f"LEFT JOIN channels c ON c.channel_id = v.channel_id WHERE v.video_id IN ({marks}) "
+            "AND v.status = 'ok'",
+            tuple(part),
+        ):
+            reason = mediafilter.excluded_reason(
+                title=row["title"] or "", description=row["description"] or "",
+                duration_s=row["duration_s"], category_id=row["category_id"] or "",
+                channel_title=row["channel_title"] or "",
+                is_live_or_upcoming=bool(row["is_live_or_upcoming"]),
+            )
+            if reason:
+                result[row["video_id"]] = reason
+    return result
 
 
 def save_channel_infos(conn: sqlite3.Connection, infos: Iterable[ChannelInfo], now: str) -> None:
@@ -343,17 +399,18 @@ def save_videos(
             upsert_channel(conn, v.channel_id, v.channel_title, now)
             conn.execute(
                 "INSERT INTO videos (video_id, title, channel_id, published_at, duration_s, "
-                "description, status, unavailable_reason, is_live_or_upcoming, last_fetched_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, 'ok', NULL, ?, ?) "
+                "description, status, unavailable_reason, is_live_or_upcoming, last_fetched_at, "
+                "category_id) VALUES (?, ?, ?, ?, ?, ?, 'ok', NULL, ?, ?, ?) "
                 "ON CONFLICT(video_id) DO UPDATE SET title = excluded.title, "
                 "channel_id = excluded.channel_id, published_at = excluded.published_at, "
                 "duration_s = excluded.duration_s, description = excluded.description, "
                 "status = 'ok', unavailable_reason = NULL, "
                 "is_live_or_upcoming = excluded.is_live_or_upcoming, "
-                "last_fetched_at = excluded.last_fetched_at",
+                "last_fetched_at = excluded.last_fetched_at, category_id = excluded.category_id",
                 (
                     v.video_id, v.title, v.channel_id, v.published_at, v.duration_s,
                     v.description[:DESCRIPTION_LIMIT], 1 if v.is_live_or_upcoming else 0, now,
+                    v.category_id or "",
                 ),
             )
         for video_id in missing:

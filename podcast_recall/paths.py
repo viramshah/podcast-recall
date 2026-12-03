@@ -192,7 +192,18 @@ def podcastindex_env_path() -> Path:
 
 
 def client_secret_path() -> Path:
-    return Path(os.environ.get("CLIENT_SECRET_PATH") or DEFAULT_CLIENT_SECRET).expanduser()
+    """`CLIENT_SECRET_PATH` if set; otherwise the file in the data folder if there is one; otherwise
+    the shared Google client built into the tester app (R1); otherwise the data-folder path."""
+    if os.environ.get("CLIENT_SECRET_PATH"):
+        return Path(os.environ["CLIENT_SECRET_PATH"]).expanduser()
+    default = Path(DEFAULT_CLIENT_SECRET).expanduser()
+    if not default.is_file():
+        from podcast_recall import appconfig
+
+        bundled = appconfig.bundled_client_secret()
+        if bundled is not None:
+            return bundled
+    return default
 
 
 def video_refresh_days() -> int:

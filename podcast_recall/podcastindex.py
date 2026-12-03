@@ -72,6 +72,13 @@ def load_credentials(
         key = key or values.get("PODCASTINDEX_KEY")
         secret = secret or values.get("PODCASTINDEX_SECRET")
     if not key or not secret:
+        # The tester app carries a shared key, injected at build time (R1 decision).
+        from podcast_recall import appconfig
+
+        built_in = appconfig.bundle_config(env)  # type: ignore[arg-type]
+        key = key or built_in.get("podcastindex_key")
+        secret = secret or built_in.get("podcastindex_secret")
+    if not key or not secret:
         raise ConfigError(
             "Podcast Index credentials not found. Set PODCASTINDEX_KEY and PODCASTINDEX_SECRET, "
             f"or put them in {path} (lines like `export PODCASTINDEX_KEY=...`, permissions 600)."
