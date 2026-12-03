@@ -21,6 +21,9 @@ from podcast_recall.errors import ConfigError
 from podcast_recall.youtube_client import SCOPE
 
 KEYCHAIN_SERVICE = "podcast-recall"
+SUCCESS_PAGE = (
+    "Connected to Google. You can close this tab and go back to the Podcast Recall tab."
+)
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 _USER_ID = re.compile(r"^[a-z0-9_-]{1,32}$")
 
@@ -127,9 +130,43 @@ def verify_flow_result(result: FlowResult) -> None:
         )
 
 
-def run_installed_flow(client_secret: Path | None = None) -> FlowResult:
+NOT_A_TESTER_MESSAGE = (
+    "Google did not let this account connect. If Google said \"Access blocked\" or that the app "
+    "\"has not completed the Google verification process\", your Google account is not on the "
+    "tester list yet: send Viram the Google address you used and try again once you are added. "
+    "If you clicked Cancel, just try again."
+)
+TIMEOUT_MESSAGE = (
+    "Google sign-in was not finished within a few minutes. If Google showed \"Access blocked\", "
+    "your account is not on the tester list yet: send Viram the Google address you used. "
+    "Otherwise, click Continue with Google again."
+)
+
+
+def describe_flow_error(exc: Exception) -> str:
+    """A friendly message for a sign-in that did not complete. Never includes the error text,
+    which can contain the authorization response."""
+    name = type(exc).__name__
+    text = str(exc).lower()
+    if name == "AccessDeniedError" or "access_denied" in text or "access denied" in text:
+        return NOT_A_TESTER_MESSAGE
+    if name == "AttributeError" or isinstance(exc, TimeoutError):
+        # google_auth_oauthlib: after `timeout_seconds` with no redirect there is no response.
+        return TIMEOUT_MESSAGE
+    if isinstance(exc, OSError):
+        return "Could not reach Google. Check your internet connection and try again."
+    return (
+        f"Google sign-in did not complete ({name}). "
+        "If you approved a different permission than 'View your YouTube account', try again."
+    )
+
+
+def run_installed_flow(
+    client_secret: Path | None = None, *, timeout_s: int | None = None, open_browser: bool = True
+) -> FlowResult:
     """Open the browser for Google sign-in (Desktop-app flow). Always asks for offline access and
-    consent so Google returns a refresh token every time."""
+    consent so Google returns a refresh token every time. `timeout_s` stops waiting for Google
+    (the app uses it so an abandoned sign-in does not wait forever)."""
     path = Path(client_secret) if client_secret else paths.client_secret_path()
     if not path.is_file():
         raise ConfigError(
@@ -142,12 +179,13 @@ def run_installed_flow(client_secret: Path | None = None) -> FlowResult:
         raise ConfigError("Google libraries are not installed. Run `uv sync`.") from exc
     try:
         flow = InstalledAppFlow.from_client_secrets_file(str(path), scopes=[SCOPE])
-        creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
+        options: dict = {"access_type": "offline", "prompt": "consent", "open_browser": open_browser,
+                         "success_message": SUCCESS_PAGE}
+        if timeout_s:
+            options["timeout_seconds"] = timeout_s
+        creds = flow.run_local_server(port=0, **options)
     except Exception as exc:
-        raise ConfigError(
-            f"Google sign-in did not complete ({type(exc).__name__}). "
-            "If you approved a different permission than 'View your YouTube account', try again."
-        ) from exc
+        raise ConfigError(describe_flow_error(exc)) from exc
     # The scope Google actually granted is in the token response. `creds.scopes` may only echo
     # what was requested, so prefer the token response and fall back to it.
     token = getattr(getattr(flow, "oauth2session", None), "token", None) or {}
