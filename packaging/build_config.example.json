@@ -1,0 +1,8 @@
+{
+  "google_client_secret_file": "~/Downloads/client_secret_XXXX.apps.googleusercontent.com.json",
+  "podcastindex_key": "",
+  "podcastindex_secret": "",
+  "feedback_email": "",
+  "ollama_url": "",
+  "ollama_sha256": ""
+}
