@@ -25,10 +25,15 @@ from podcast_recall.errors import (
     QuotaExceeded,
     TransientError,
 )
-from podcast_recall.models import ChannelInfo, MyChannel, PlaylistInfo, VideoInfo
+from podcast_recall.models import ChannelInfo, MyChannel, PlaylistInfo, UploadItem, VideoInfo
 from podcast_recall.retry import call_with_retries
 
 SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+EXPIRED_MESSAGE = (
+    "Your Google connection expired or was removed. While the app is in testing, Google ends the "
+    "connection every 7 days. Please reconnect (in the app: Reconnect; on the command line: "
+    "podcast-recall auth)."
+)
 REQUEST_TIMEOUT_S = 30
 BATCH_SIZE = 50
 DESCRIPTION_LIMIT = 500
@@ -76,6 +81,13 @@ class YouTubeClient(ABC):
     def list_playlist_video_ids(self, playlist_id: str, max_items: int | None = None) -> list[str]:
         """Video IDs in a playlist, newest first. Raises if the listing cannot be completed."""
 
+    def list_recent_uploads(
+        self, playlist_id: str, since_iso: str, max_items: int = 200
+    ) -> list[UploadItem]:
+        """Uploads published at or after `since_iso`, newest first (R1: the 90-day window).
+        The fallback, for clients without publish dates, is the latest 50 uploads."""
+        return [UploadItem(i) for i in self.list_playlist_video_ids(playlist_id, max_items=50)]
+
     @abstractmethod
     def get_channels(self, channel_ids: list[str]) -> list[ChannelInfo]:
         """Channel details for at most 50 IDs (one API call)."""
@@ -105,12 +117,12 @@ def _classify(exc: Exception) -> PodcastRecallError:
     except ImportError:  # pragma: no cover
         RefreshError = TransportError = ()  # type: ignore[assignment]
     if isinstance(exc, RefreshError):
-        return NotSignedIn("Your sign-in expired or was revoked. Please sign in again.")
+        return NotSignedIn(EXPIRED_MESSAGE)
     if isinstance(exc, HttpError):
         status = getattr(getattr(exc, "resp", None), "status", 0)
         reason = _reason(exc)
         if status == 401:
-            return NotSignedIn("Your sign-in expired or was revoked. Please sign in again.")
+            return NotSignedIn(EXPIRED_MESSAGE)
         if status == 403 and reason in _QUOTA_REASONS:
             return QuotaExceeded("YouTube's daily quota is used up. Try again tomorrow.")
         if status == 429 or 500 <= status < 600 or (status == 403 and reason in _RATE_REASONS):
@@ -234,6 +246,36 @@ class GoogleYouTubeClient(YouTubeClient):
                 return ids[:max_items]
         return ids
 
+    def list_recent_uploads(
+        self, playlist_id: str, since_iso: str, max_items: int = 200
+    ) -> list[UploadItem]:
+        found: list[UploadItem] = []
+        for page in self._pages(
+            "playlistItems.list",
+            lambda tok: self._service.playlistItems().list(
+                part="snippet,contentDetails", playlistId=playlist_id, maxResults=BATCH_SIZE,
+                pageToken=tok,
+            ),
+        ):
+            older = 0
+            items = page.get("items", [])
+            for item in items:
+                details = item.get("contentDetails", {})
+                video_id = details.get("videoId")
+                published = details.get("videoPublishedAt") or ""
+                if not video_id or not published:
+                    continue  # private or deleted upload
+                if published < since_iso:
+                    older += 1
+                    continue
+                found.append(UploadItem(video_id, item.get("snippet", {}).get("title", ""), published))
+                if len(found) >= max_items:
+                    return found
+            # Uploads come newest first, so a page that is all older than the window ends it.
+            if items and older == len(items):
+                return found
+        return found
+
     def get_channels(self, channel_ids: list[str]) -> list[ChannelInfo]:
         if len(channel_ids) > BATCH_SIZE:
             raise ValueError("get_channels takes at most 50 IDs")
@@ -275,6 +317,7 @@ class GoogleYouTubeClient(YouTubeClient):
                     description=(snippet.get("description") or "")[:DESCRIPTION_LIMIT],
                     is_live_or_upcoming=snippet.get("liveBroadcastContent", "none")
                     in ("live", "upcoming"),
+                    category_id=str(snippet.get("categoryId") or ""),
                 )
             )
         return videos
