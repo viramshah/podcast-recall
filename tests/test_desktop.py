@@ -117,3 +117,13 @@ class EnvironmentTest(Base):
         env = {"PATH": "/usr/bin:/bin"}
         desktop.prepare_environment(env, ram_bytes=16 * appconfig.GIB)
         self.assertEqual(env["PODCAST_RECALL_ANSWER_MODEL"], appconfig.LARGE_MODEL)
+
+
+class SelfCheckTest(Base):
+    def test_meaning_search_is_reported_from_the_real_loader(self):
+        from unittest import mock
+
+        with mock.patch("podcast_recall.vectors.load", return_value=False):
+            self.assertFalse(desktop.vector_search_available())
+        with mock.patch("podcast_recall.vectors.load", return_value=True):
+            self.assertTrue(desktop.vector_search_available())

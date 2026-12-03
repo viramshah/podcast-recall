@@ -294,6 +294,7 @@ def self_check() -> int:
     report = {
         "python": sys.version.split()[0],
         "certificates": certificate_file() is not None,
+        "meaning_search": vector_search_available(),
         "version": appconfig.app_version(),
         "ffmpeg": bool(ffmpeg),
         "google_client_built_in": appconfig.bundled_client_secret() is not None,
@@ -302,7 +303,22 @@ def self_check() -> int:
         "failed_imports": failed,
     }
     print(json.dumps(report, indent=2))
-    return 1 if failed or not ffmpeg or not report["certificates"] else 0
+    ok = not failed and ffmpeg and report["certificates"] and report["meaning_search"]
+    return 0 if ok else 1
+
+
+def vector_search_available() -> bool:
+    """True if this Python can load sqlite-vec. Some builds (python.org's macOS installer) ship
+    SQLite without extension loading; the app would then silently fall back to keyword search."""
+    import sqlite3
+
+    from podcast_recall import vectors
+
+    conn = sqlite3.connect(":memory:")
+    try:
+        return vectors.load(conn)
+    finally:
+        conn.close()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 30
     env:
       UV_PYTHON: "3.12"
+      # The runner's preinstalled python.org Python cannot load SQLite extensions, so sqlite-vec
+      # (meaning search) fails there. uv's own Python can, and it is what the app bundles.
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
